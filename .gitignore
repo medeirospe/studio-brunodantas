@@ -1,0 +1,7 @@
+.env
+.env.*
+!.env.example
+.netlify/
+node_modules/
+*.log
+/Guia-do-Sistema-Vans-Studio-Hair.pdf

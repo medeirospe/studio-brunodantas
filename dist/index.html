@@ -3,12 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#4a2030" />
+    <meta name="theme-color" content="#101010" />
     <meta
       name="description"
-      content="Van's Studio Hair — beleza com identidade, cuidado e hora marcada."
+      content="Studio Bruno Dantas no Tatuapé, São Paulo. Conheça os serviços, veja os resultados e agende seu horário."
     />
-    <title>Van's Studio Hair</title>
+    <title>Studio Bruno Dantas</title>
+    <link rel="icon" href="logo.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -16,6 +17,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="schedule.css" />
   </head>
   <body>
     <svg class="nav-symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -35,10 +37,10 @@
         class="brand header-brand"
         href="#home"
         data-route="home"
-        aria-label="Van's Studio Hair, página inicial"
+        aria-label="Studio Bruno Dantas, página inicial"
       >
-        <span class="brand-mark" aria-hidden="true">VS</span>
-        <span class="brand-wordmark"><strong>Van's</strong><small>Studio Hair</small></span>
+        <img class="brand-mark" src="logo.svg" alt="" />
+        <span class="brand-wordmark"><small>Studio</small><strong>Bruno Dantas</strong></span>
       </a>
       <nav class="main-nav" id="mainNav" aria-label="Navegação principal">
         <a href="#home" data-route="home">Início</a>
@@ -63,11 +65,11 @@
       <section class="page active" data-page="home">
         <div class="hero">
           <div class="hero-copy">
-            <span class="eyebrow light">LOIROS · SELAGEM · TRATAMENTOS</span>
-            <h1>Seu cabelo,<br /><em>sua melhor versão.</em></h1>
+            <span class="eyebrow light">TATUAPÉ · SÃO PAULO</span>
+            <h1>Transformando cabelos,<br /><em>realçando belezas.</em></h1>
             <p>
-              O melhor da beleza para realçar quem você é. Especialistas em
-              loiros, selagem térmica e tratamentos capilares.
+              Conte com mais de 10 anos de experiência em cuidados capilares.
+              Conheça o Studio Bruno Dantas e agende seu horário.
             </p>
             <div class="hero-actions">
               <button class="primary-btn" data-start-booking>
@@ -109,7 +111,7 @@
         <section class="manifesto">
           <div class="manifesto-image"></div>
           <div>
-            <span class="eyebrow light">VAN'S STUDIO HAIR</span>
+            <span class="eyebrow light">STUDIO BRUNO DANTAS</span>
             <h2>Beleza é se reconhecer no espelho.</h2>
             <p>
               Por isso, cada atendimento começa com uma conversa. Entendemos sua
@@ -118,6 +120,28 @@
             <a href="#about" data-route="about" class="cream-link"
               >Conheça o studio</a
             >
+          </div>
+        </section>
+        <section class="content-section reviews" aria-labelledby="reviewsTitle">
+          <div class="review-heading section-heading">
+            <div>
+              <span class="eyebrow">AVALIAÇÕES NO GOOGLE</span>
+              <h2 id="reviewsTitle">Quem já veio ao studio</h2>
+            </div>
+            <div class="review-summary">
+              <strong aria-label="Nota 5 de 5">5,0</strong>
+              <span class="review-stars" aria-hidden="true">★★★★★</span>
+              <span>7 avaliações</span>
+            </div>
+          </div>
+          <div id="reviewTrack" role="group" aria-label="Avaliações de clientes" aria-roledescription="carrossel" tabindex="0" hidden></div>
+          <div class="review-footer">
+            <a id="googleReviews" target="_blank" rel="noopener noreferrer">Ver avaliações no Google ↗</a>
+            <div id="reviewControls" hidden>
+              <button type="button" aria-label="Avaliação anterior" aria-controls="reviewTrack" id="reviewPrev">←</button>
+              <span id="reviewPosition" aria-live="polite"></span>
+              <button type="button" aria-label="Próxima avaliação" aria-controls="reviewTrack" id="reviewNext">→</button>
+            </div>
           </div>
         </section>
         <section class="content-section contact-section" id="contactSection">
@@ -132,40 +156,11 @@
               <div class="opening-hours">
                 <h4>Horário de funcionamento</h4>
                 <table aria-label="Horário de funcionamento do studio">
-                  <tbody>
-                    <tr>
-                      <th scope="row">Segunda-feira</th>
-                      <td class="hours-closed">Fechado</td>
-                    </tr>
-                    <tr>
-                      <th scope="row">Terça-feira</th>
-                      <td class="hours-open">09:00–19:00</td>
-                    </tr>
-                    <tr>
-                      <th scope="row">Quarta-feira</th>
-                      <td class="hours-open">09:00–19:00</td>
-                    </tr>
-                    <tr>
-                      <th scope="row">Quinta-feira</th>
-                      <td class="hours-open">09:00–19:00</td>
-                    </tr>
-                    <tr>
-                      <th scope="row">Sexta-feira</th>
-                      <td class="hours-open">09:00–19:00</td>
-                    </tr>
-                    <tr>
-                      <th scope="row">Sábado</th>
-                      <td class="hours-open">09:00–19:00</td>
-                    </tr>
-                    <tr>
-                      <th scope="row">Domingo</th>
-                      <td class="hours-closed">Fechado</td>
-                    </tr>
-                  </tbody>
+                  <tbody id="openingHours"></tbody>
                 </table>
+                <small id="specialHours"></small>
               </div>
               <div class="contact-actions" id="contactActions"></div>
-              <div id="googleReviews"></div>
             </div>
             <div class="map-card" id="contactMap">
               <p>
@@ -216,9 +211,9 @@
             <span class="eyebrow">SOBRE NÓS</span>
             <h1>Um studio feito para você se sentir em casa.</h1>
             <p>
-              O Van's nasceu para unir técnica, escuta e uma experiência leve.
-              Nossa equipe acredita que beleza não segue fórmula: ela respeita
-              quem você é.
+              No Studio Bruno Dantas, no Tatuapé, a gente conversa sobre
+              o que você quer mudar e como cuida do cabelo em casa.
+              Assim, encontramos juntos o visual que combina com a sua rotina.
             </p>
             <div class="values">
               <div>
@@ -240,7 +235,8 @@
         <div class="app-shell">
           <aside class="client-sidebar">
             <div class="mini-brand">
-              <span class="brand-mark">VS</span><b>Van's Studio<small>SEU ESPAÇO DE BELEZA</small></b>
+              <img class="brand-mark" src="logo.svg" alt="" />
+              <b>Studio<br />Bruno Dantas<small>ÁREA DO CLIENTE</small></b>
             </div>
             <p class="sidebar-label">MEU STUDIO</p>
             <nav aria-label="Área do cliente">
@@ -330,8 +326,8 @@
         <div class="app-shell admin-shell">
           <aside class="admin-sidebar">
             <div class="mini-brand">
-              <span class="brand-mark">VS</span
-              ><b>Van's Studio <small>PAINEL DO STUDIO</small></b>
+              <img class="brand-mark" src="logo.svg" alt="" />
+              <b>Studio<br />Bruno Dantas<small>PAINEL DO STUDIO</small></b>
             </div>
             <p class="sidebar-label">GERENCIAR</p>
             <nav aria-label="Painel administrativo">
@@ -353,8 +349,8 @@
               <span class="sidebar-note-caption">Cada atendimento, uma nova história.</span>
             </div>
             <div class="admin-user">
-              <span>VR</span>
-              <div><b>Vanessa Rodrigues</b><small>Administradora</small></div>
+              <span>BD</span>
+              <div><b>Bruno Dantas</b><small>Administrador</small></div>
             </div>
             <button class="logout" data-logout><svg class="nav-icon" aria-hidden="true"><use href="#nav-exit"/></svg> Sair da conta</button>
           </aside>
@@ -420,6 +416,10 @@
                 <button class="primary-btn small" id="adminNewBooking">
                   + Novo agendamento
                 </button>
+              </div>
+              <div class="schedule-bar">
+                <span id="agendaHours"></span>
+                <button type="button" class="secondary-btn" id="manageHours"><svg class="nav-icon" aria-hidden="true"><use href="#nav-clock"/></svg> Configurar horários</button>
               </div>
               <div class="professional-filter" id="professionalFilter"></div>
               <div class="agenda-period-tabs" id="agendaPeriodTabs">
@@ -494,17 +494,17 @@
 
     <footer id="siteFooter">
       <div class="brand inverse">
-        <span class="brand-mark">VS</span
-        ><span><strong>Van's</strong><small>STUDIO HAIR</small></span>
+        <img class="brand-mark" src="logo.svg" alt="" />
+        <span class="brand-wordmark"><small>Studio</small><strong>Bruno Dantas</strong></span>
       </div>
-      <p>Beleza com identidade, cuidado e hora marcada.</p>
+      <p>Transformando cabelos, realçando belezas.</p>
       <div>
         <a href="#services" data-route="services">Serviços</a
         ><a href="#gallery" data-route="gallery">Galeria</a
         ><button type="button" data-contact>Contato</button
         ><button data-open-login>Acessar conta</button>
       </div>
-      <small>© 2026 Van's Studio Hair · @vans_studiohair</small>
+      <small>© 2026 Studio Bruno Dantas · <a href="https://www.instagram.com/studiobrunodantasii/" target="_blank" rel="noopener noreferrer">@studiobrunodantasii</a></small>
     </footer>
 
     <div class="modal-backdrop" id="loginModal" aria-hidden="true">
@@ -512,14 +512,14 @@
         <button type="button" class="modal-close" data-close-modal aria-label="Fechar acesso">×</button>
         <div class="login-art">
           <div>
-            <span class="eyebrow light">BEM-VINDA AO</span>
+            <span class="eyebrow light">STUDIO BRUNO DANTAS</span>
             <h2>Seu espaço<br />de beleza.</h2>
             <p>Agende, acompanhe e cuide de você.</p>
           </div>
         </div>
         <div class="login-content">
           <div class="login-logo">
-            <span class="brand-mark">VS</span><b>Van's Studio Hair</b>
+            <img class="brand-mark" src="logo.svg" alt="" /><b>Studio Bruno Dantas</b>
           </div>
           <div class="auth-tabs">
             <button class="active" data-auth-tab="login">Entrar</button
@@ -541,7 +541,7 @@
             ><button class="primary-btn wide" type="submit" id="loginSubmit">
               Entrar</button
             ><button class="admin-access" type="button" data-auth-admin>
-              Entrar como administradora
+              Entrar como administrador
             </button>
           </form>
           <form class="auth-form" data-auth-form="register">
@@ -595,6 +595,9 @@
     <div class="toast" id="toast" role="status"></div>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
     <script src="studio-db.js" defer></script>
+    <script src="schedule.js" defer></script>
+    <script src="schedule-editor.js" defer></script>
     <script src="app.js" defer></script>
+    <script src="reviews.js" defer></script>
   </body>
 </html>

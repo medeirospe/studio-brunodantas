@@ -44,11 +44,28 @@ const studioDatabase = (() => {
     return `${date}T${time}:00${zone === 'GMT' ? 'Z' : zone.slice(3)}`;
   }
 
+  async function schedule() {
+    const { data, error } = await client().from('studio_schedule').select('rules,revision').eq('id', 1).single();
+    // Durante a implantação, preserve a agenda padrão até instalar a migração.
+    if (error?.code === 'PGRST205' || error?.code === '42P01') return { rules: {}, revision: null };
+    if (error) throw error;
+    return data;
+  }
+
+  async function saveSchedule(rules, revision) {
+    const saved = await read(client().from('studio_schedule').update({ rules, revision: revision + 1 })
+      .eq('id', 1).eq('revision', revision).select('rules,revision').maybeSingle());
+    if (!saved) throw new Error('Os horários mudaram em outra sessão. Atualize a página antes de editar.');
+    return saved;
+  }
+
   async function publicData() {
-    const [services, professionals, albums] = await Promise.all([
+    const [services, professionals, albums, hours] = await Promise.all([
       list('servicos'), list('profissionais'), list('albuns', 'id,nome,fotos_album(caminho_arquivo,capa,criado_em)'),
+      schedule(),
     ]);
     return {
+      hours,
       services: services.map((s) => ({ id: s.id, name: s.nome, category: s.categoria, price: s.preco_centavos / 100,
         duration: s.duracao_minutos, desc: s.descricao || '', active: s.ativo, icon: '✦' })),
       professionals: professionals.map((p) => ({ id: p.id, name: p.nome, role: p.especialidade || '', active: p.ativo })),
@@ -108,5 +125,5 @@ const studioDatabase = (() => {
   const photoUrl = (path) => storage().getPublicUrl(path).data.publicUrl;
 
   return { client, read, rpc, publicData, appointments, profile, saveProfile, timestamp, busy, isConfirmationReturn,
-    saveService, saveProfessional, saveAlbum, remove, upload, removePhotos, photoUrl };
+    saveSchedule, saveService, saveProfessional, saveAlbum, remove, upload, removePhotos, photoUrl };
 })();

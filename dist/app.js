@@ -1,6 +1,6 @@
 const $ = (selector, root = document) => root.querySelector(selector),
   $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
-const studioHours = { open: 9 * 60, close: 19 * 60, step: 15 };
+let hours = { rules: {}, revision: null };
 const studioClockFormatter = new Intl.DateTimeFormat('en-GB', {
   timeZone: 'America/Sao_Paulo',
   year: 'numeric',
@@ -38,17 +38,15 @@ function emptyBooking() {
 
 // Contato do salão
 
+const studioAddress = 'Rua Antônio Morais Barros, 06 - Tatuapé, São Paulo - SP, 03069-050';
 const studioContact = {
-  address: 'Av. Nagib Farah Maluf, 675 - Itaquera, São Paulo - SP, 08253-005',
-  phone: '(11) 2521-5893',
-  whatsapp: '5511947509744',
-  instagram: 'https://www.instagram.com/vans_studiohair/',
-  googleMapsUrl:
-    'https://www.google.com/maps/search/?api=1&query=Vans%20Studio%20Hair%2C%20Av.%20Nagib%20Farah%20Maluf%2C%20675%2C%20S%C3%A3o%20Paulo',
-  googleReviewsUrl:
-    'https://www.google.com/search?q=vans+studio+hair#lrd=0x94ce6428e6097b55:0x557edf7dffe4f076,1,,,,',
-  mapEmbedUrl:
-    'https://maps.google.com/maps?q=Av.%20Nagib%20Farah%20Maluf%2C%20675%2C%20S%C3%A3o%20Paulo&output=embed',
+  address: studioAddress,
+  phone: '(11) 95375-6958',
+  contactUrl: 'https://contate.me/brunodantas',
+  instagram: 'https://www.instagram.com/studiobrunodantasii/',
+  googleMapsUrl: 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(studioAddress),
+  googleReviewsUrl: 'https://www.google.com/search?q=studio+bruno+dantas#lrd=0x94ce5fdbf57ed299:0xf03e9f88edab3000,1,,,,',
+  mapEmbedUrl: 'https://maps.google.com/maps?q=' + encodeURIComponent(studioAddress) + '&output=embed',
 };
 
 let services = [], professionals = [], albums = [], appointments = [];
@@ -68,6 +66,8 @@ async function refreshStudioData({ includeAppointments = false } = {}) {
   if (user !== state.user) return;
   if (catalogueVersion === catalogRequest) {
     ({ services, professionals, albums } = catalogue);
+    if (hours.revision === null || (catalogue.hours.revision !== null && catalogue.hours.revision >= hours.revision))
+      hours = catalogue.hours;
     catalogLoaded = true;
   }
   if (bookings && bookingsVersion === appointmentsRequest) appointments = bookings;
@@ -228,9 +228,10 @@ function renderClientCalendar(booking, range) {
     const date = `${month}-${String(day).padStart(2, '0')}`;
     const enabled = date >= range.min && date <= range.max && !isStudioClosed(date);
     const selected = date === booking.date;
-    const label = calendarDate(date).toLocaleDateString('pt-BR', { dateStyle: 'full' });
+    const label = calendarDate(date).toLocaleDateString('pt-BR', { dateStyle: 'full' }) +
+      ', ' + dayDescription(date, hours.rules);
     return `<button type="button" class="date-pill${selected ? ' selected' : ''}" data-date="${date}"
-      aria-label="${escapeHtml(label)}" aria-pressed="${selected}"
+      aria-label="${escapeHtml(label)}" title="${escapeHtml(label)}" aria-pressed="${selected}"
       ${date === range.min ? 'aria-current="date"' : ''} ${enabled ? '' : 'disabled'}>${day}</button>`;
   }).join('');
   return `<div class="booking-calendar-head">
@@ -257,7 +258,7 @@ function formatTime(minutes) {
 }
 
 function isStudioClosed(date) {
-  return [0, 1].includes(new Date(`${date}T12:00:00`).getDay());
+  return !StudioSchedule.forDate(date, hours.rules).length;
 }
 
 function overlapsAppointment(appointment, start, end) {
@@ -270,7 +271,7 @@ function appointmentHasStarted(appointment, clock = studioClock()) {
     (appointment.date === clock.date && minutesOf(appointment.time) <= clock.minute);
 }
 
-function bookingConflict(booking, ignoredId, records = appointments, clock = studioClock()) {
+function bookingConflict(booking, ignoredId, records = appointments, clock = studioClock(), { existing = false } = {}) {
   if (
     !calendarDate(booking.date) ||
     !professionals.some((person) => person.id === booking.professional) ||
@@ -278,12 +279,11 @@ function bookingConflict(booking, ignoredId, records = appointments, clock = stu
     !Number.isInteger(booking.duration) || booking.duration <= 0
   )
     return 'Preencha profissional, serviço, data e horário.';
-  if (isStudioClosed(booking.date))
-    return 'O salão fecha aos domingos e segundas.';
   const start = minutesOf(booking.time);
   const end = start + booking.duration;
-  if (start < studioHours.open || end > studioHours.close)
-    return 'O atendimento precisa caber entre 9h e 19h.';
+  if (!existing && (start % StudioSchedule.step ||
+    !StudioSchedule.fits(StudioSchedule.forDate(booking.date, hours.rules), start, booking.duration)))
+    return 'O atendimento precisa caber em um período disponível. ' + dayDescription(booking.date, hours.rules);
   if (appointmentHasStarted(booking, clock))
     return 'Escolha um horário futuro.';
   const conflict = records.some(
@@ -295,16 +295,19 @@ function bookingConflict(booking, ignoredId, records = appointments, clock = stu
       overlapsAppointment(appointment, start, end),
   );
   return conflict
-    ? 'Já existe um atendimento nesse intervalo para essa profissional.'
+    ? 'Já existe um atendimento nesse intervalo com essa pessoa.'
     : '';
 }
 
 function availableStartTimes(booking, ignoredId, records = appointments, clock = studioClock()) {
   const times = [];
-  const lastStart = studioHours.close - booking.duration;
-  for (let minute = studioHours.open; minute <= lastStart; minute += studioHours.step) {
-    const time = formatTime(minute);
-    if (!bookingConflict({ ...booking, time }, ignoredId, records, clock)) times.push(time);
+  if (!calendarDate(booking.date) || !Number.isInteger(booking.duration) || booking.duration < 1) return times;
+  for (const [start, end] of StudioSchedule.forDate(booking.date, hours.rules)) {
+    const step = StudioSchedule.step;
+    for (let minute = Math.ceil(start / step) * step; minute + booking.duration <= end; minute += step) {
+      const time = formatTime(minute);
+      if (!bookingConflict({ ...booking, time }, ignoredId, records, clock)) times.push(time);
+    }
   }
   return times;
 }
@@ -336,22 +339,19 @@ function renderContact() {
   $('#contactAddress').textContent =
     studioContact.address || 'Endereço em breve';
   const actions = [
-    studioContact.phone &&
-      `<a class="outline-btn" href="tel:+55${studioContact.phone.replace(/\D/g, '')}">Ligar ${escapeHtml(studioContact.phone)}</a>`,
-    studioContact.whatsapp &&
-      `<a class="primary-btn" href="https://wa.me/${studioContact.whatsapp.replace(/\D/g, '')}" target="_blank" rel="noopener noreferrer">Conversar no WhatsApp</a>`,
+    studioContact.contactUrl &&
+      `<a class="primary-btn" href="${studioContact.contactUrl}" target="_blank" rel="noopener noreferrer">Falar com o studio</a>`,
+    `<a class="outline-btn" href="tel:+55${studioContact.phone.replace(/\D/g, '')}">Ligar ${studioContact.phone}</a>`,
     studioContact.instagram &&
       `<a class="outline-btn" href="${studioContact.instagram}" target="_blank" rel="noopener noreferrer">Ver Instagram</a>`,
     studioContact.googleMapsUrl &&
       `<a class="outline-btn" href="${studioContact.googleMapsUrl}" target="_blank" rel="noopener noreferrer">Como chegar</a>`,
   ];
   $('#contactActions').innerHTML = actions.filter(Boolean).join('');
-  $('#googleReviews').innerHTML = studioContact.googleReviewsUrl
-    ? `<a href="${studioContact.googleReviewsUrl}" target="_blank" rel="noopener noreferrer">Leia as avaliações no Google</a>`
-    : '';
+  $('#googleReviews').href = studioContact.googleReviewsUrl;
   if (studioContact.mapEmbedUrl) {
     $('#contactMap').innerHTML =
-      `<iframe title="Localização do Van's Studio Hair" src="${studioContact.mapEmbedUrl}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>`;
+      `<iframe title="Localização do Studio Bruno Dantas" src="${studioContact.mapEmbedUrl}" loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>`;
   }
 }
 
@@ -466,6 +466,7 @@ function activeServices() {
 }
 
 function renderPublic() {
+  renderOpeningHours();
   $('#featuredServices').innerHTML = activeServices()
     .slice(0, 6)
     .map(serviceCard)
@@ -606,9 +607,9 @@ function setAuthRole(role) {
   state.authRole = role;
   const admin = role === 'admin';
   const form = $('[data-auth-form="login"]');
-  $('h3', form).textContent = admin ? 'Acesso da administradora' : 'Que bom ter você aqui';
+  $('h3', form).textContent = admin ? 'Acesso do administrador' : 'Que bom ter você aqui';
   $('#loginSubmit').textContent = admin ? 'Abrir painel administrativo' : 'Entrar';
-  $('[data-auth-admin]', form).textContent = admin ? 'Voltar para acesso do cliente' : 'Entrar como administradora';
+  $('[data-auth-admin]', form).textContent = admin ? 'Voltar para acesso do cliente' : 'Entrar como administrador';
   $('[data-auth-tab="register"]').hidden = admin;
 }
 
@@ -701,7 +702,7 @@ async function activateSession(user, requestedRole) {
   if (requestedRole === 'admin' && !admin) {
     await studioDatabase.read(studioDatabase.client().auth.signOut({ scope: 'local' }));
     clearAccount();
-    toast('Essa conta ainda não tem acesso de administradora.');
+    toast('Essa conta ainda não tem acesso de administrador.');
     return false;
   }
   const profile = admin ? null : await studioDatabase.profile(user);
@@ -710,7 +711,7 @@ async function activateSession(user, requestedRole) {
   appointments = [];
   busySlots.clear();
   state.user = { id: user.id, role: admin ? 'admin' : 'client', email: normalizedEmail(user.email),
-    name: profile?.name || 'Administradora' };
+    name: profile?.name || 'Administrador' };
   await refreshStudioData({ includeAppointments: true });
   renderPublic();
   if (profile) {
@@ -791,7 +792,7 @@ function renderBooking() {
   if (s.step === 1)
     html = /* HTML */ `<div class="stage-title">
         <h3>Com quem você quer cuidar do seu cabelo?</h3>
-        <p>Escolha uma profissional para o atendimento.</p>
+        <p>Escolha quem vai atender você.</p>
       </div>
       <div class="choice-grid">
         ${professionals.filter((person) => person.active)
@@ -854,7 +855,7 @@ function renderBooking() {
     if (!times.includes(s.time)) s.time = null;
     html = /* HTML */ `<div class="stage-title">
         <h3>Quando você prefere?</h3>
-        <p>Agende até 30 dias à frente, de terça a sábado. Horário de São Paulo.</p>
+        <p>Agende até 30 dias à frente. Feriados só abrem em datas liberadas pelo studio. Horário de São Paulo.</p>
       </div>
       <div class="booking-calendar" id="clientCalendar">${renderClientCalendar(s, range)}</div>
       <h4>Horários disponíveis${s.date ? ` · ${calendarDate(s.date).toLocaleDateString('pt-BR', { day: 'numeric', month: 'long' })}` : ''}</h4>
@@ -888,7 +889,7 @@ function renderBooking() {
         </p>
       </div>
       <label style="display:grid;gap:8px;margin-top:25px;font-weight:600"
-        >Observações para a profissional<textarea
+        >Observações para a equipe<textarea
           class="notes"
           id="bookingNotes"
           maxlength="1000"
@@ -993,7 +994,7 @@ $('#bookingStage').onclick = (e) => {
   }
   if (e.target.closest('[data-next]')) {
     if (b.step === 1 && !b.professional)
-      return toast('Escolha uma profissional.');
+      return toast('Escolha quem vai atender você.');
     if (b.step === 2 && !b.services.length)
       return toast('Escolha pelo menos um serviço.');
     if (b.step === 3 && (!b.date || !b.time || !isTimeAvailable(b, b.time)))
@@ -1015,7 +1016,7 @@ function focusBookingStep() {
 function selectClientBookingDate(date) {
   if (!isClientBookingDate(date)) {
     return toast(
-      'Escolha um dia de terça a sábado, de hoje até 30 dias à frente.',
+      'Escolha uma data disponível nos próximos 30 dias.',
     );
   }
   state.booking.date = date;
@@ -1056,7 +1057,7 @@ async function confirmBooking() {
       if (state.user !== user || state.booking !== draft) return false;
       const chosen = activeServices().filter((item) => draft.services.includes(item.id));
       if (!chosen.length || chosen.length !== draft.services.length) return 'catalogue';
-      if (!draft.time || !isClientBookingDate(draft.date)) return 'unavailable';
+      if (!draft.time || !isTimeAvailable(draft, draft.time)) return 'unavailable';
       const quote = bookingQuote(chosen);
       if (quote !== draft.quote) {
         draft.quote = quote;
@@ -1068,7 +1069,8 @@ async function confirmBooking() {
           p_service_ids: draft.services, p_notes: draft.notes.trim(),
         });
       } catch (error) {
-        if (error.code === '23P01') return 'unavailable';
+        if (error.code === '23P01' || error.message === 'Este horário não está disponível na agenda do salão.')
+          return 'unavailable';
         throw error;
       }
       busySlots.delete(`${draft.professional}/${draft.date}`);
@@ -1178,7 +1180,7 @@ function openCancellationEditor(appointment, role) {
     : ['Imprevisto pessoal', 'Problema de saúde', 'Não poderei comparecer nesse horário', 'Desejo reagendar', 'Outro'];
   openEditor(`<h3>Cancelar agendamento</h3>
     <p>${escapeHtml(appointment.service)} · ${escapeHtml(appointment.time)}</p>
-    <p>Ao confirmar, o horário ficará disponível novamente.</p>
+    <p>Após o cancelamento, a disponibilidade seguirá os horários do studio.</p>
     <form class="editor-form" id="cancellationForm">
       <label>Motivo do cancelamento
         <select name="reason" required>
@@ -1240,7 +1242,7 @@ function openCancellationEditor(appointment, role) {
     submit.disabled = false;
     if (!outcome) return;
     const message = outcome === 'saved'
-      ? 'Agendamento cancelado. O horário foi liberado.'
+      ? 'Agendamento cancelado.'
       : 'O agendamento mudou. Confira os dados e tente novamente.';
     if (role === 'admin') finishAppointment(message, appointment.id);
     else {
@@ -1324,7 +1326,7 @@ function renderAdminProfessionals() {
     <td>${escapeHtml(person.name)}</td><td>${escapeHtml(person.role || '—')}</td>
     <td>${person.active ? 'Ativa' : 'Pausada'}</td>
     <td><button type="button" data-edit-professional="${person.id}">Editar</button></td>
-  </tr>`).join('') || '<tr><td colspan="4">Nenhuma profissional cadastrada.</td></tr>';
+  </tr>`).join('') || '<tr><td colspan="4">Ninguém na equipe ainda.</td></tr>';
 }
 
 function openProfessionalEditor(person) {
@@ -1340,13 +1342,13 @@ function openProfessionalEditor(person) {
     event.preventDefault();
     const fields = new FormData(event.target);
     const name = fields.get('name').trim();
-    if (!name) return toast('Informe o nome da profissional.');
+    if (!name) return toast('Informe o nome de quem vai atender.');
     const button = $('button[type="submit"]', event.target);
     if (button.disabled) return;
     button.disabled = true;
     const saved = await withDatabaseWrite(async () => {
       if (person && !sameRecord(person, professionals.find((item) => item.id === person.id))) {
-        throw new Error('A profissional mudou. Reabra o formulário.');
+        throw new Error('O cadastro mudou. Reabra o formulário.');
       }
       await studioDatabase.saveProfessional({ id: person?.id || crypto.randomUUID(), name,
         role: fields.get('role').trim(), active: fields.get('active') === 'yes' });
@@ -1355,7 +1357,7 @@ function openProfessionalEditor(person) {
     button.disabled = false;
     if (saved) {
       closeEditor();
-      if (await refreshAfterSave()) { renderAdminProfessionals(); toast('Profissional salva.'); }
+      if (await refreshAfterSave()) { renderAdminProfessionals(); toast('Cadastro salvo.'); }
     }
   };
 }
@@ -1435,7 +1437,7 @@ function renderAdminDashboard() {
   const serviceSelect = $('#dashboardService');
   const selectedProfessional = professionalSelect.value || 'all';
   const selectedService = serviceSelect.value || 'all';
-  professionalSelect.innerHTML = '<option value="all">Todas as profissionais</option>' +
+  professionalSelect.innerHTML = '<option value="all">Toda a equipe</option>' +
     professionals.map((person) => `<option value="${person.id}">${escapeHtml(person.name)}</option>`).join('');
   professionalSelect.value = selectedProfessional;
   const names = [...new Set(appointments.flatMap(appointmentServiceNames))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
@@ -1574,6 +1576,9 @@ function renderAgenda() {
     ? date.toLocaleDateString('pt-BR', { dateStyle: 'long' })
     : period;
   $('#agendaDatePicker').value = day;
+  $('#agendaHours').textContent = dailyView
+    ? dayDescription(day, hours.rules)
+    : 'Expediente, pausas diárias e feriados';
   $('#prevDay').setAttribute('aria-label', period + ' anterior');
   $('#nextDay').setAttribute(
     'aria-label',
@@ -1590,7 +1595,7 @@ function renderAgenda() {
       ? professionals
       : professionals.filter((person) => person.id === state.adminProfessional);
   const filters = [
-    ['all', 'Todas as profissionais'],
+    ['all', 'Toda a equipe'],
     ...professionals.map((person) => [person.id, person.name]),
   ];
   $('#professionalFilter').innerHTML = filters
@@ -1660,8 +1665,9 @@ function renderAgendaDay(date, people, items) {
   }
   // Inclui horários antigos fora do expediente quando há registros nesse período.
   const bookedHours = visible.map((item) => Math.floor(minutesOf(item.time) / 60)).filter(Number.isFinite);
-  const firstHour = Math.min(9, ...bookedHours);
-  const lastHour = Math.max(18, ...bookedHours);
+  const periods = StudioSchedule.forDate(date, hours.rules);
+  const firstHour = Math.min(...periods.map(([from]) => Math.floor(from / 60)), ...bookedHours);
+  const lastHour = Math.max(...periods.map(([, to]) => Math.floor((to - 1) / 60)), ...bookedHours);
   const rows = [];
   for (let hour = firstHour; hour <= lastHour; hour++) {
     const start = hour * 60;
@@ -1692,7 +1698,7 @@ function renderAgendaDay(date, people, items) {
     }
     if (!entries.length) {
       const elapsed = date < clock.date || (date === clock.date && start + 59 <= clock.minute);
-      const message = isStudioClosed(date)
+      const message = !periods.some(([from, to]) => from < start + 60 && to > start)
         ? 'Fechado'
         : elapsed
           ? 'Horário encerrado'
@@ -1755,7 +1761,7 @@ function renderAvailability(people) {
     let free = 0;
     if (!closed && !past) for (const person of people.filter((item) => item.active)) {
       const times = availableStartTimes({ date: day, professional: person.id, duration: 60 }, null, booked, clock);
-      let nextStart = studioHours.open;
+      let nextStart = 0;
       for (const time of times) {
         const minute = minutesOf(time);
         if (minute < nextStart) continue;
@@ -1764,7 +1770,7 @@ function renderAvailability(people) {
       }
     }
     const label = closed
-      ? 'Fechado'
+      ? (StudioSchedule.holiday(day) ? 'Feriado' : 'Fechado')
       : past
         ? 'Encerrado'
         : free
@@ -2008,7 +2014,7 @@ function openServiceEditor(id) {
     if (!data.name || !data.category)
       return toast('Preencha o nome e a categoria.');
     if (!Number.isSafeInteger(Math.round(data.price * 100)) || data.price < 0 ||
-      !Number.isInteger(data.duration) || data.duration < 1 || data.duration > studioHours.close - studioHours.open)
+      !Number.isInteger(data.duration) || data.duration < 1 || data.duration > 600)
       return toast('Informe um preço e uma duração válidos.');
     const button = $('.editor-actions .primary-btn', e.target);
     if (button.disabled) return;
@@ -2352,6 +2358,7 @@ function closeEditor() {
   dismissDialog($('#editorModal'));
 }
 
+$('#manageHours').onclick = openScheduleEditor;
 $('#adminNewBooking').onclick = () => openBookingEditor();
 $('#dashboardNewBooking').onclick = () => openBookingEditor({ date: studioClock().date, professional: 'all' });
 
@@ -2365,7 +2372,7 @@ function openBookingEditor({
   const user = state.user;
   const catalogue = activeServices();
   const team = professionals.filter((person) => person.active || person.id === appointment?.professional);
-  if (!appointment && !team.length) return toast('Cadastre uma profissional ativa na aba Equipe.');
+  if (!appointment && !team.length) return toast('Adicione alguém à equipe e ative o cadastro.');
   if (!appointment && !catalogue.length) {
     toast('Ative um serviço no catálogo para criar um agendamento.');
     return;
@@ -2470,6 +2477,7 @@ function openBookingEditor({
       times.sort();
     }
     const placeholder = !calendarDate(booking.date) ? 'Escolha uma data'
+      : isStudioClosed(booking.date) ? dayDescription(booking.date, hours.rules)
       : times.length ? 'Escolha um horário' : 'Sem horários livres para essa seleção';
     timeSelect.replaceChildren(new Option(placeholder, ''));
     for (const time of times) {
@@ -2564,7 +2572,7 @@ function openBookingEditor({
       if (!sameRecord(appointment, current) || !['pending', 'confirmed'].includes(current.status))
         return 'Este agendamento mudou. Feche e abra os detalhes para revisar.';
       if (status === 'confirmed') {
-        const conflict = bookingConflict(current, current.id);
+        const conflict = bookingConflict(current, current.id, appointments, studioClock(), { existing: true });
         if (conflict) return appointmentHasStarted(current) ? 'O horário já passou. Reabra os detalhes para concluir o atendimento.' : conflict;
       } else if (status === 'done') {
         if (!appointmentHasStarted(current)) return 'O atendimento ainda não começou.';
@@ -2590,7 +2598,7 @@ function openBookingMessage(booking, { created = false, back } = {}) {
   const name = booking.client.trim().split(/\s+/)[0];
   const professional = professionals.find((item) => item.id === booking.professional)?.name;
   const status = booking.status === 'pending' ? 'recebeu o seu pedido de agendamento' : 'confirmou o seu agendamento';
-  const message = `Oi, ${name}! O Van’s Studio Hair ${status}.\n\nServiço: ${booking.service}\nData: ${day}, às ${booking.time}${professional ? `\nProfissional: ${professional}` : ''}\n\nSe precisar alterar, fale com a gente por aqui.`;
+  const message = `Oi, ${name}! O Studio Bruno Dantas ${status}.\n\nServiço: ${booking.service}\nData: ${day}, às ${booking.time}${professional ? `\nProfissional: ${professional}` : ''}\n\nSe precisar alterar, fale com a gente por aqui.`;
   openEditor(`<h3>${created ? 'Agendamento criado' : 'Mensagem para cliente'}</h3>
     <p>Copie a mensagem e cole na conversa da cliente no WhatsApp.</p>
     <label class="booking-message-label">Mensagem<textarea id="bookingMessage" rows="7" readonly>${escapeHtml(message)}</textarea></label>
@@ -2633,7 +2641,13 @@ async function refreshVisibleData() {
     if (user !== state.user) return;
     renderPublic();
     if (state.route === 'admin' && !$('#editorModal').classList.contains('open')) renderAdmin();
-    if (state.route === 'booking') renderClientAppointments();
+    if (state.route === 'booking') {
+      renderClientAppointments();
+      if (state.booking.step === 3) {
+        busySlots.clear();
+        renderBooking();
+      }
+    }
   } catch (error) {
     toast(databaseMessage(error));
   }
